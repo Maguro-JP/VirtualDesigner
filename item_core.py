@@ -11,9 +11,14 @@ from __future__ import annotations
 
 import random
 
-from vd_common import (VDError, background_elements, escape, num, require_choice,
-                       require_int, require_text, shade, validate_background,
-                       validate_hex)
+try:
+    from vd_common import (VDError, background_elements, escape, num, require_choice,
+                           require_int, require_text, shade, validate_background,
+                           validate_hex)
+except ImportError:   # パッケージとして読まれたとき（AtelIer 同梱）
+    from .vd_common import (VDError, background_elements, escape, num, require_choice,
+                            require_int, require_text, shade, validate_background,
+                            validate_hex)
 
 __all__ = ["FORMAT", "ITEMS", "ITEM_LABELS", "CATEGORIES", "DECORATIONS",
            "CATALOG", "validate_spec", "build_svg", "draw_item",

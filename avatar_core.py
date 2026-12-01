@@ -11,10 +11,16 @@ from __future__ import annotations
 
 import random
 
-from vd_common import (EYE_COLORS, HAIR_COLORS, SKIN_TONES, VDError,
-                       background_elements, escape, num, require_choice,
-                       require_int, require_text, shade, validate_background,
-                       validate_hex)
+try:
+    from vd_common import (EYE_COLORS, HAIR_COLORS, SKIN_TONES, VDError,
+                           background_elements, escape, num, require_choice,
+                           require_int, require_text, shade, validate_background,
+                           validate_hex)
+except ImportError:   # パッケージとして読まれたとき（AtelIer 同梱）
+    from .vd_common import (EYE_COLORS, HAIR_COLORS, SKIN_TONES, VDError,
+                            background_elements, escape, num, require_choice,
+                            require_int, require_text, shade, validate_background,
+                            validate_hex)
 
 __all__ = ["FORMAT", "FACE_SHAPES", "HAIR_STYLES", "EYE_SHAPES", "BROW_STYLES",
            "NOSE_STYLES", "MOUTH_STYLES", "FACIAL_HAIRS", "GLASSES", "EARRINGS",

@@ -66,7 +66,8 @@ def load_cores():
     core 同士が名前で読み合う（space_core → item_core → vd_common）ため、
     依存順に sys.modules へ登録してから読み込む。"""
     here = Path(__file__).resolve()
-    candidates = [here.parents[1],          # 拡張の置き場 / atelier_extension の直下
+    candidates = [here.parent,              # 同梱時: このパッケージの直下（core を一緒に入れた物）
+                  here.parents[1],          # 拡張の置き場 / atelier_extension の直下
                   here.parents[2]]          # リポジトリの根
     for root in candidates:
         if (root / "avatar_core.py").is_file():

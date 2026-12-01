@@ -10,9 +10,14 @@ from __future__ import annotations
 
 import random
 
-from vd_common import (VDError, escape, num, require_choice, require_int,
-                       require_text, shade, validate_hex)
-from item_core import CATALOG, ITEMS, item_group
+try:
+    from vd_common import (VDError, escape, num, require_choice, require_int,
+                           require_text, shade, validate_hex)
+    from item_core import CATALOG, ITEMS, item_group
+except ImportError:   # パッケージとして読まれたとき（AtelIer 同梱）
+    from .vd_common import (VDError, escape, num, require_choice, require_int,
+                            require_text, shade, validate_hex)
+    from .item_core import CATALOG, ITEMS, item_group
 
 __all__ = ["FORMAT", "WALL_PATTERNS", "FLOOR_PATTERNS", "WINDOWS", "DOORS",
            "LIGHTINGS", "validate_spec", "build_svg", "random_spec", "PRESETS"]
