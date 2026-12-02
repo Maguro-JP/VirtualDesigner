@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 
 try:
@@ -60,6 +61,8 @@ def _validate_placement(data, index: int) -> dict:
     for key, value, low, high in (("x", x, 0, 100), ("y", y, 0, 100), ("scale", scale, 0.3, 3.0)):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise VDError(f"items[{index}].{key} は数値である必要があります")
+        if not math.isfinite(value):
+            raise VDError(f"items[{index}].{key} は有限の数値である必要があります")
         if value < low or value > high:
             raise VDError(f"items[{index}].{key} は {low} から {high} の範囲である必要があります")
     flip = data.get("flip", False)

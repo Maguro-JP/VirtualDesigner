@@ -31,9 +31,20 @@ CORES = {"avatar": avatar_core, "space": space_core, "item": item_core}
 FILENAMES = {"avatar": "avatar.svg", "space": "space.svg", "item": "item.svg"}
 
 
+STATIC_PATHS = ("/", "/index.html")  # 画面用ファイルだけを静的配信する
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=HERE, **kwargs)
+
+    def send_head(self):
+        # リポジトリ全体（.git やソース）を配信しないよう、許可した画面用
+        # ファイル以外は 404 にする。GET / HEAD の両方がここを通る。
+        if urlparse(self.path).path not in STATIC_PATHS:
+            self._send_json(404, {"error": "not found"})
+            return None
+        return super().send_head()
 
     def log_message(self, format, *args):  # noqa: A002 - 標準のシグネチャ
         pass

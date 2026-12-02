@@ -109,11 +109,19 @@ function num(v) {
 function escapeXml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+function roundHalfEven(v) {
+  // Python の round() と同じ銀行丸め（0.5 は偶数側へ）。
+  const f = Math.floor(v);
+  const d = v - f;
+  if (d > 0.5) return f + 1;
+  if (d < 0.5) return f;
+  return f % 2 === 0 ? f : f + 1;
+}
 function shade(hex, factor) {
   const h = hex.replace("#", "");
   const out = [];
   for (let i = 0; i < 6; i += 2) {
-    out.push(Math.max(0, Math.min(255, Math.round(parseInt(h.substr(i, 2), 16) * factor))));
+    out.push(Math.max(0, Math.min(255, roundHalfEven(parseInt(h.substr(i, 2), 16) * factor))));
   }
   return "#" + out.map(v => v.toString(16).padStart(2, "0")).join("");
 }
