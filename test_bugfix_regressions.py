@@ -1,8 +1,9 @@
-"""報告書（2026-12-02）の VirtualDesigner 3件の回帰テスト。
+"""報告書（2026-12-02）の VirtualDesigner の回帰テスト。
 
 B.  静的配信の絞り込み: 画面用ファイル以外（.git・ソース）は配信しない。
 F-1. NaN / Infinity が検証を通らないこと（HTTP 経由でも 400）。
 F-2. shade() の丸めが Python と JS で全色域一致すること。
+G.  単体 SVG の縦横比が CATALOG の定義どおりであること（Python / JS 両方）。
 """
 
 import http.client
@@ -15,6 +16,7 @@ import threading
 import unittest
 from http.server import ThreadingHTTPServer
 
+import item_core as ic
 import server
 import space_core as sc
 from vd_common import VDError, shade
@@ -174,6 +176,89 @@ console.log(JSON.stringify(out));
                 gray = "#{:02x}{:02x}{:02x}".format(v, v, v)
                 expected.append(shade(gray, f))
         self.assertEqual(js_results, expected)
+
+
+ITEM_SCALE_RE = re.compile(r'translate\(256 424\) scale\(([-\d.]+) ([-\d.]+)\)')
+
+
+def _item_ratio_and_size(svg_text):
+    """単体 SVG の item_group の scale から（縦横比, 幅, 高さ）を返す。"""
+    m = ITEM_SCALE_RE.search(svg_text)
+    if m is None:
+        raise AssertionError("item_group の scale が見つからない")
+    sx, sy = float(m.group(1)), float(m.group(2))
+    return sx / sy, sx * 100, sy * 100
+
+
+class TestItemAspectRatio(unittest.TestCase):
+    """G: 道具モードの単体 SVG は CATALOG の縦横比を保ち、上限にも収まる。"""
+
+    def test_python_ratio_matches_catalog(self):
+        for item in ic.ITEMS:
+            with self.subTest(item=item):
+                _, _, def_w, def_h = ic.CATALOG[item]
+                ratio, w, h = _item_ratio_and_size(ic.build_svg({"item": item}))
+                self.assertAlmostEqual(ratio, def_w / def_h, delta=0.02)
+                self.assertLessEqual(w, 360.01)
+                self.assertLessEqual(h, 380.01)
+
+
+def _extract_js_const(html, name):
+    """index.html から `const name = { ... }` のソースを取り出す。"""
+    m = re.search(r"const %s = \{" % re.escape(name), html)
+    if m is None:
+        return None
+    depth = 0
+    for i in range(m.end() - 1, len(html)):
+        if html[i] == "{":
+            depth += 1
+        elif html[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return html[m.start():i + 1] + ";"
+    return None
+
+
+@unittest.skipUnless(shutil.which("node"), "node が無いため JS 照合を省略")
+class TestItemAspectRatioJs(unittest.TestCase):
+    """G: JS 版 buildItemSvg も CATALOG の縦横比を保つこと。"""
+
+    def test_js_ratio_matches_catalog(self):
+        with open("index.html", encoding="utf-8") as fh:
+            html = fh.read()
+        sources = []
+        for name in ("ITEM_CATALOG", "ITEM_DRAWERS"):
+            src = _extract_js_const(html, name)
+            self.assertIsNotNone(src, f"index.html に {name} が見つからない")
+            sources.append(src)
+        for name in ("num", "escapeXml", "roundHalfEven", "shade", "bgElements",
+                     "itemDecoration", "drawItem", "itemGroup", "buildItemSvg"):
+            src = _extract_js_function(html, name)
+            self.assertIsNotNone(src, f"index.html に {name} が見つからない")
+            sources.append(src)
+        script = "\n".join(sources) + """
+const spec = { format: "virtualdesigner.item.v1", name: "", item: "chair",
+  main: "#b07a45", accent: "#7c4a21", decoration: "none",
+  background: "#ffffff", background2: "#dddddd",
+  bg_style: "solid", bg_pattern: "dots", size: 512 };
+const out = {};
+for (const key of Object.keys(ITEM_CATALOG)) {
+  out[key] = buildItemSvg(Object.assign({}, spec, { item: key }));
+}
+console.log(JSON.stringify(out));
+"""
+        proc = subprocess.run(["node", "-e", script], capture_output=True,
+                              text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        js_svgs = json.loads(proc.stdout)
+        self.assertEqual(set(js_svgs), set(ic.ITEMS))
+        for item in ic.ITEMS:
+            with self.subTest(item=item):
+                _, _, def_w, def_h = ic.CATALOG[item]
+                ratio, w, h = _item_ratio_and_size(js_svgs[item])
+                self.assertAlmostEqual(ratio, def_w / def_h, delta=0.02)
+                self.assertLessEqual(w, 360.01)
+                self.assertLessEqual(h, 380.01)
 
 
 if __name__ == "__main__":

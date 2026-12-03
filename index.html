@@ -519,8 +519,8 @@ function itemGroup(item, main, accent, x, baseline, w, h, flip, decoration) {
 function buildItemSvg(s) {
   const [defs, bg] = bgElements(s.bg_style, s.bg_pattern, s.background, s.background2, 512, 512, "item");
   const defW = ITEM_CATALOG[s.item][2], defH = ITEM_CATALOG[s.item][3];
-  const scale = Math.min(300 / defW, 340 / defH);
-  const w = Math.min(defW * scale * 1.6, 360), h = Math.min(defH * scale * 1.6, 380);
+  const scale = Math.min(Math.min(300 / defW, 340 / defH) * 1.6, 360 / defW, 380 / defH);
+  const w = defW * scale, h = defH * scale;
   const parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + s.size + '" height="' + s.size + '" viewBox="0 0 512 512" role="img">',
     defs, bg,
     '<ellipse cx="256" cy="428" rx="' + num(w * 0.42) + '" ry="12" fill="#000000" opacity="0.10"/>',

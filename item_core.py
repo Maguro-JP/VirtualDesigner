@@ -349,10 +349,10 @@ def build_svg(spec) -> str:
     defs, bg = background_elements(s["bg_style"], s["bg_pattern"], s["background"],
                                    s["background2"], 512, 512, "item")
     _, _, def_w, def_h = CATALOG[s["item"]]
-    scale = min(300 / def_w, 340 / def_h)
-    w, h = def_w * scale * 1.6, def_h * scale * 1.6
-    w = min(w, 360)
-    h = min(h, 380)
+    # 上限（360×380）は倍率側に畳んで均一に効かせ、縦横比を保つ。
+    scale = min(300 / def_w, 340 / def_h) * 1.6
+    scale = min(scale, 360 / def_w, 380 / def_h)
+    w, h = def_w * scale, def_h * scale
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
         f'viewBox="0 0 512 512" role="img">',
