@@ -103,7 +103,7 @@
 // Python の各 core と同じ仕様・同じ幾何で SVG を作る JS 実装。
 // 数値の整形・色の濃淡・背景生成は vd_common.py と同じ式を使う。
 function num(v) {
-  const r = Math.round(v * 100) / 100;
+  const r = roundHalfEven(v * 100) / 100;
   return Number.isInteger(r) ? String(r) : String(r);
 }
 function escapeXml(s) {
@@ -766,6 +766,29 @@ function writeForm(prefix, fields, spec) {
     if (input && spec[f.key] !== undefined) input.value = String(spec[f.key]);
   }
 }
+function validateLoadedSpec(spec, fields, isSpace) {
+  // 読み込んだ仕様を、Python 側 validate_spec と同じ範囲で先に確かめる
+  const hex = /^#[0-9a-fA-F]{6}$/;
+  for (const f of fields || []) {
+    if (spec[f.key] === undefined) continue;
+    const v = spec[f.key];
+    if (f.type === "select" && !f.options.some(o => o[0] === v)) throw new Error(f.key + " が不明です: " + v);
+    if (f.type === "color" && !hex.test(v)) throw new Error(f.key + " は #RRGGBB 形式である必要があります");
+    if (f.type === "size" && (!Number.isInteger(v) || v < 128 || v > 2048)) throw new Error(f.key + " は 128 から 2048 の整数である必要があります");
+    if (f.type === "text" && (typeof v !== "string" || v.length > 30)) throw new Error(f.key + " は 30 文字以内の文字列である必要があります");
+  }
+  if (isSpace && spec.items !== undefined) {
+    if (!Array.isArray(spec.items) || spec.items.length > 30) throw new Error("items は 30 個までです");
+    for (const [i, it] of spec.items.entries()) {
+      if (!it || !(it.item in ITEM_CATALOG)) throw new Error("items[" + i + "].item が不明です");
+      for (const [k, lo, hi] of [["x", 0, 100], ["y", 0, 100], ["scale", 0.3, 3]]) {
+        if (it[k] !== undefined && (!Number.isFinite(it[k]) || it[k] < lo || it[k] > hi)) throw new Error("items[" + i + "]." + k + " は " + lo + " から " + hi + " の範囲である必要があります");
+      }
+      for (const k of ["main", "accent"]) if (it[k] !== undefined && !hex.test(it[k])) throw new Error("items[" + i + "]." + k + " は #RRGGBB 形式である必要があります");
+    }
+  }
+  return spec;
+}
 function buildActions(container, mode, handlers) {
   const presetBox = el("div", { class: "presets" });
   container.appendChild(el("h3", null, "プリセット"));
@@ -795,7 +818,9 @@ function buildActions(container, mode, handlers) {
     try {
       const spec = JSON.parse(await file.files[0].text());
       if (spec.format && spec.format !== handlers.defaults.format) throw new Error("format が " + handlers.defaults.format + " ではありません");
-      handlers.apply({ ...handlers.defaults, ...spec });
+      const merged = { ...handlers.defaults, ...spec };
+      if (handlers.validateLoaded) handlers.validateLoaded(merged);
+      handlers.apply(merged);
     } catch (e) { handlers.status("JSON を読み込めませんでした: " + e.message); }
     file.value = "";
   });
@@ -816,17 +841,27 @@ function exportPng(svg, width, height, filename, done) {
   img.src = url;
 }
 async function saveSvgViaServer(mode, spec, localSvg, filename, status) {
+  let res;
   try {
-    const res = await fetch("/api/" + mode + "?format=svg", {
+    res = await fetch("/api/" + mode + "?format=svg", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(spec)
     });
-    if (!res.ok) throw new Error("server " + res.status);
-    download(await res.blob(), filename);
-    status("SVG をサーバーから保存しました。");
   } catch (e) {
+    // 接続失敗のときだけ、ブラウザ内で作った SVG にフォールバックする
     download(new Blob([localSvg], { type: "image/svg+xml" }), filename);
     status("サーバーに接続できなかったため、ブラウザ内で作った SVG を保存しました。");
+    return;
   }
+  if (!res.ok) {
+    // 検証エラー（400）等はサーバーの応答であり、接続失敗ではない。
+    // 未検証の SVG を保存せず、サーバーの理由をそのまま伝える。
+    let detail = "";
+    try { detail = (await res.json()).error || ""; } catch (e) { /* 理由が読めなくても状態は伝える */ }
+    status("サーバーが仕様を拒否しました（" + res.status + "）: " + detail + " 未検証の SVG は保存しませんでした。");
+    return;
+  }
+  download(await res.blob(), filename);
+  status("SVG をサーバーから保存しました。");
 }
 </script>
 <script>
@@ -895,9 +930,11 @@ function setupSimpleMode(mode, fields, defaults, buildSvg, randomFn, presets, st
     status("プレビューを更新しました。");
   }
   function apply(spec) { state = { ...defaults, ...spec }; writeForm(mode, fields, state); update(); }
+  try { validateLoadedSpec(state, fields, false); } catch (e) { state = { ...defaults }; }
   buildForm(form, fields, mode, update);
   buildActions(form, mode, {
     presets, defaults,
+    validateLoaded: spec => validateLoadedSpec(spec, fields, false),
     apply: spec => { apply(spec); status("プリセットを適用しました。"); },
     random: () => { const seed = Math.floor(Math.random() * 1000000000); apply(randomFn(seed)); status("ランダム生成しました（seed: " + seed + "）。"); },
     saveSvg: () => saveSvgViaServer(mode, state, buildSvg(state), mode + ".svg", status),
@@ -969,6 +1006,7 @@ setupSimpleMode("item", [
     if (saved) state = { ...SPACE_DEFAULTS, ...JSON.parse(saved) };
   } catch (e) {}
   state.items = (state.items || []).map(p => ({ item: p.item, x: p.x, y: p.y, scale: p.scale, flip: !!p.flip, main: p.main, accent: p.accent }));
+  try { validateLoadedSpec(state, fields, true); } catch (e) { state = { ...SPACE_DEFAULTS, items: [] }; }
 
   const editor = el("div", { id: "spaceItems" });
   function renderEditor() {
@@ -989,7 +1027,7 @@ setupSimpleMode("item", [
         const wrap = el("div");
         wrap.appendChild(el("label", null, labelText));
         const input = el("input", { type: "number", min: String(min), max: String(max), step: String(step), value: String(value) });
-        input.addEventListener("input", () => { const v = parseFloat(input.value); if (!Number.isNaN(v)) { set(v); update(); } });
+        input.addEventListener("input", () => { const v = parseFloat(input.value); if (Number.isFinite(v) && v >= min && v <= max) { set(v); update(); } });
         wrap.appendChild(input);
         return wrap;
       };
@@ -1019,6 +1057,7 @@ setupSimpleMode("item", [
     });
     const add = el("button", { type: "button" }, "＋ 物を追加");
     add.addEventListener("click", () => {
+      if (state.items.length >= 30) { status("置く物は 30 個までです。"); return; }
       state.items.push({ item: "chair", x: 50, y: 60, scale: 1.0, flip: false, main: "#b07a45", accent: "#7c4a21" });
       renderEditor(); update();
     });
@@ -1040,6 +1079,7 @@ setupSimpleMode("item", [
   form.appendChild(editor);
   buildActions(form, mode, {
     presets: SPACE_PRESETS, defaults: SPACE_DEFAULTS,
+    validateLoaded: spec => validateLoadedSpec(spec, fields, true),
     apply: spec => { apply(spec); status("プリセットを適用しました。"); },
     random: () => { const seed = Math.floor(Math.random() * 1000000000); apply(randomSpace(seed)); status("ランダム生成しました（seed: " + seed + "）。"); },
     saveSvg: () => saveSvgViaServer(mode, state, buildSpaceSvg(state), "space.svg", status),

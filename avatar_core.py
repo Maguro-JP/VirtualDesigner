@@ -104,7 +104,7 @@ def validate_spec(data) -> dict:
         "outfit_accent": validate_hex(data.get("outfit_accent", "#f5f5f5"), "outfit_accent"),
         "size": require_int(data, "size", 512, 128, 2048),
     }
-    spec.update(validate_background(data))
+    spec.update(validate_background(data, DEFAULTS["background"], DEFAULTS["background2"]))
     return spec
 
 

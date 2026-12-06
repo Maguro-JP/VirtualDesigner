@@ -84,11 +84,15 @@ def require_int(data: dict, key: str, default: int, low: int, high: int) -> int:
     return value
 
 
-def validate_background(data: dict) -> dict:
-    """背景まわりの共通項目（bg_style / background / background2 / bg_pattern）。"""
+def validate_background(data: dict, default_bg: str = "#ffffff",
+                        default_bg2: str = "#dbeafe") -> dict:
+    """背景まわりの共通項目（bg_style / background / background2 / bg_pattern）。
+
+    既定色は呼び出し側の DEFAULTS に合わせられるよう引数で受ける。
+    """
     style = require_choice(data, "bg_style", BG_STYLES, "solid")
-    background = validate_hex(data.get("background", "#ffffff"), "background")
-    background2 = validate_hex(data.get("background2", "#dbeafe"), "background2")
+    background = validate_hex(data.get("background", default_bg), "background")
+    background2 = validate_hex(data.get("background2", default_bg2), "background2")
     pattern = require_choice(data, "bg_pattern", BG_PATTERNS, "dots")
     return {"bg_style": style, "background": background,
             "background2": background2, "bg_pattern": pattern}

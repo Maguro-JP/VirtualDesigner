@@ -56,7 +56,11 @@ def _load_module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
-    spec.loader.exec_module(mod)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception:
+        sys.modules.pop(name, None)  # 読みかけのモジュールを残さない
+        raise
     return mod
 
 
@@ -69,14 +73,23 @@ def load_cores():
     candidates = [here.parent,              # 同梱時: このパッケージの直下（core を一緒に入れた物）
                   here.parents[1],          # 拡張の置き場 / atelier_extension の直下
                   here.parents[2]]          # リポジトリの根
+    core_files = ("vd_common.py", "item_core.py", "avatar_core.py", "space_core.py")
     for root in candidates:
-        if (root / "avatar_core.py").is_file():
-            _load_module("vd_common", root / "vd_common.py")
-            item = _load_module("item_core", root / "item_core.py")
-            avatar = _load_module("avatar_core", root / "avatar_core.py")
-            space = _load_module("space_core", root / "space_core.py")
+        if all((root / name).is_file() for name in core_files):
+            loaded = []
+            try:
+                for mod_name, file_name in (("vd_common", "vd_common.py"),
+                                            ("item_core", "item_core.py"),
+                                            ("avatar_core", "avatar_core.py"),
+                                            ("space_core", "space_core.py")):
+                    loaded.append(_load_module(mod_name, root / file_name))
+            except Exception:
+                for mod_name in ("vd_common", "item_core", "avatar_core", "space_core"):
+                    sys.modules.pop(mod_name, None)
+                raise
+            _vd, item, avatar, space = loaded
             return avatar, space, item
-    raise ImportError("avatar_core.py が見つかりません")
+    raise ImportError("core 一式（vd_common.py / item_core.py / avatar_core.py / space_core.py）が見つかりません")
 
 
 def _combo(labels):
@@ -160,7 +173,12 @@ class _BaseTab(QWidget):
             return
         path, _ = QFileDialog.getSaveFileName(self, "SVGで保存", self.filename, "SVG (*.svg)")
         if path:
-            Path(path).write_text(svg, encoding="utf-8")
+            try:
+                Path(path).write_text(svg, encoding="utf-8")
+            except Exception as e:   # noqa: BLE001 - 保存失敗を無言にしない
+                QMessageBox.warning(self, "保存できません", str(e))
+                return
+            self.status.setText("SVG を保存しました。")
 
     def _save_png(self):
         try:
@@ -178,7 +196,10 @@ class _BaseTab(QWidget):
             painter = QPainter(img)
             renderer.render(painter)
             painter.end()
-            img.save(path, "PNG")
+            if not img.save(path, "PNG"):
+                QMessageBox.warning(self, "保存できません", "PNG を保存できませんでした: " + path)
+                return
+            self.status.setText("PNG を保存しました。")
 
 
 class AvatarTab(_BaseTab):
@@ -386,14 +407,16 @@ class SpaceTab(_BaseTab):
         self._refresh()
 
     # -- 配置リストの管理 --
-    def _rebuild_list(self):
+    def _rebuild_list(self, keep_row=None):
+        if keep_row is None:
+            keep_row = self.list.currentRow() if hasattr(self, "list") else 0
         self._syncing = True
         self.list.clear()
         for p in self.placements:
             label = self.item_core.ITEM_LABELS[p["item"]]
             self.list.addItem(f'{label}（x={p["x"]}, y={p["y"]}, ×{p["scale"]}）')
         if self.placements:
-            self.list.setCurrentRow(0)
+            self.list.setCurrentRow(max(0, min(keep_row, len(self.placements) - 1)))
         self._syncing = False
         self._load_editor(self.list.currentRow())
 
@@ -434,7 +457,7 @@ class SpaceTab(_BaseTab):
         row = self.list.currentRow()
         if 0 <= row < len(self.placements):
             del self.placements[row]
-            self._rebuild_list()
+            self._rebuild_list(keep_row=row)
             self._refresh()
 
     def _refresh(self):
@@ -477,14 +500,23 @@ class VirtualDesignerDialog(QDialog):
         layout.addWidget(close)
 
 
+def _open_dialog(window) -> None:
+    try:
+        VirtualDesignerDialog(window).exec()
+    except Exception as e:   # noqa: BLE001 - 起動失敗を無言にしない
+        QMessageBox.warning(window, "開けません", str(e))
+
+
 class VirtualDesignerExtension:
     name = "virtual-designer"
 
     def attach(self, window) -> None:
+        if getattr(window, "virtual_designer_menu", None) is not None:
+            return  # 再 attach でメニューを重複させない
         menu = QMenu(MENU, window)
         act = QAction("アバター・空間・道具を作る…", window)
         act.setToolTip("アバターの見た目、部屋、道具をパーツと色で作り、SVG / PNG で保存します")
-        act.triggered.connect(lambda _=False: VirtualDesignerDialog(window).exec())
+        act.triggered.connect(lambda _=False: _open_dialog(window))
         menu.addAction(act)
         window.menuBar().addMenu(menu)
         window.virtual_designer_menu = menu   # 窓に参照を持たせる（メニューが消えないように）

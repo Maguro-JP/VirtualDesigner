@@ -38,11 +38,11 @@
 - 背景は単色 / グラデーション / 柄
 - プリセット 7 件、seed を指定できるランダム生成、名前の表示
 
-共通：仕様は JSON で保存・読み込みでき、読み込み時に検証されます。SVG は決定的な出力（同じ仕様からは同じ SVG）で、script 要素は含みません。テキストはすべてエスケープされます。
+共通：仕様は JSON で保存・読み込みでき、読み込み時に検証されます（ブラウザ単体では選択肢・色・範囲をブラウザ側で検証し、サーバー経由では Python 側でも検証します）。SVG は決定的な出力（同じ仕様からは同じ SVG）で、script 要素は含みません。テキストはすべてエスケープされます。
 
 ## AtelIer の拡張として使う
 
-AtelIer の拡張としても使えます。**この拡張は AtelIer 本体に同梱されています**（`atelier/bundled/` に核まで入った自己完結パッケージとして入り、AtelIer を起動するだけでメニューが出ます。同梱版が正で、このリポジトリの拡張と中身は同じです）。単体で入れ直す場合は、PowerShell で次を実行すると、拡張の置き場（`C:\ProgramData\AtelIer\extensions\VirtualDesigner\`）へ入ります。
+AtelIer の拡張としても使えます。このリポジトリの `atelier_extension/` が拡張の正本です（拡張パッケージ自身の説明のとおり、本体からは直接読まれず、拡張の置き場から読まれます）。PowerShell で次を実行すると、拡張の置き場（`$env:ProgramData\AtelIer\extensions\VirtualDesigner\`）へ入ります。
 
 ```powershell
 .\atelier_extension\install.ps1

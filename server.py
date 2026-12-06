@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -47,7 +48,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().send_head()
 
     def log_message(self, format, *args):  # noqa: A002 - 標準のシグネチャ
-        pass
+        # 障害時に追えるよう、標準エラーへ最小限残す（家族共通の作りに合わせる）
+        sys.stderr.write("%s - %s\n" % (self.address_string(), format % args))
 
     def _send_json(self, status: int, payload) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -55,7 +57,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def _read_json_body(self):
         """リクエスト本文の JSON を読む。失敗したら (None, (status, payload)) を返す。"""
@@ -98,7 +101,10 @@ class Handler(SimpleHTTPRequestHandler):
                 seed = int(seed_raw)
             except ValueError:
                 seed = seed_raw
-            self._send_json(200, CORES[target].random_spec(seed))
+            try:
+                self._send_json(200, CORES[target].random_spec(seed))
+            except Exception as exc:  # noqa: BLE001 - 接続断ではなく JSON で返す
+                self._send_json(500, {"error": f"内部エラー: {exc}"})
             return
         super().do_GET()
 
