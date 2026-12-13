@@ -860,7 +860,25 @@ async function saveSvgViaServer(mode, spec, localSvg, filename, status) {
     status("サーバーが仕様を拒否しました（" + res.status + "）: " + detail + " 未検証の SVG は保存しませんでした。");
     return;
   }
-  download(await res.blob(), filename);
+  let blob;
+  try {
+    blob = await res.blob();
+    if (blob.type.split(";")[0].trim().toLowerCase() !== "image/svg+xml") {
+      status("サーバーの応答が SVG ではないため、保存しませんでした。");
+      return;
+    }
+    const doc = new DOMParser().parseFromString(await blob.text(), "image/svg+xml");
+    const root = doc.documentElement;
+    if (root?.localName !== "svg" || root.namespaceURI !== "http://www.w3.org/2000/svg" ||
+        doc.getElementsByTagNameNS("http://www.mozilla.org/newlayout/xml/parsererror.xml", "parsererror").length) {
+      status("サーバーの SVG が壊れているため、保存しませんでした。");
+      return;
+    }
+  } catch (e) {
+    status("サーバーの SVG を読み取れなかったため、保存しませんでした。");
+    return;
+  }
+  download(blob, filename);
   status("SVG をサーバーから保存しました。");
 }
 </script>
