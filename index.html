@@ -817,6 +817,9 @@ function buildActions(container, mode, handlers) {
     if (!file.files[0]) return;
     try {
       const spec = JSON.parse(await file.files[0].text());
+      if (spec === null || typeof spec !== "object" || Array.isArray(spec)) {
+        throw new Error("JSON のルートはオブジェクトである必要があります");
+      }
       if (spec.format && spec.format !== handlers.defaults.format) throw new Error("format が " + handlers.defaults.format + " ではありません");
       const merged = { ...handlers.defaults, ...spec };
       if (handlers.validateLoaded) handlers.validateLoaded(merged);
