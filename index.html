@@ -1000,13 +1000,45 @@ setupSimpleMode("item", [
     { key: "lighting", type: "select", label: "照明", options: OPT.lighting },
     { section: "出力", key: "size", type: "size", label: "SVG の幅" }
   ];
+  const storageKey = "virtualdesigner.space.v1";
   let state = { ...SPACE_DEFAULTS, items: [] };
+  let recoveredStorage = false;
   try {
-    const saved = localStorage.getItem("virtualdesigner.space.v1");
-    if (saved) state = { ...SPACE_DEFAULTS, ...JSON.parse(saved) };
-  } catch (e) {}
-  state.items = (state.items || []).map(p => ({ item: p.item, x: p.x, y: p.y, scale: p.scale, flip: !!p.flip, main: p.main, accent: p.accent }));
-  try { validateLoadedSpec(state, fields, true); } catch (e) { state = { ...SPACE_DEFAULTS, items: [] }; }
+    const raw = localStorage.getItem(storageKey);
+    if (raw !== null) {
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) throw new Error("invalid space cache");
+      for (const field of fields) {
+        const value = saved[field.key];
+        if (value === undefined) continue;
+        try {
+          validateLoadedSpec({ [field.key]: value }, [field], false);
+          state[field.key] = value;
+        } catch { recoveredStorage = true; }
+      }
+      if (Array.isArray(saved.items)) {
+        for (const p of saved.items) {
+          if (state.items.length >= 30) { recoveredStorage = true; break; }
+          if (!p || typeof p !== "object" || !Object.hasOwn(ITEM_CATALOG, p.item)) {
+            recoveredStorage = true;
+            continue;
+          }
+          const placement = {
+            item: p.item, x: p.x === undefined ? 50 : p.x, y: p.y === undefined ? 50 : p.y,
+            scale: p.scale === undefined ? 1 : p.scale, flip: !!p.flip,
+            main: p.main === undefined ? "#b07a45" : p.main,
+            accent: p.accent === undefined ? "#7c4a21" : p.accent,
+          };
+          try {
+            validateLoadedSpec({ items: [placement] }, [], true);
+            state.items.push(placement);
+          } catch { recoveredStorage = true; }
+        }
+      } else if (saved.items !== undefined) {
+        recoveredStorage = true;
+      }
+    }
+  } catch { recoveredStorage = true; }
 
   const editor = el("div", { id: "spaceItems" });
   function renderEditor() {
@@ -1066,7 +1098,7 @@ setupSimpleMode("item", [
   function update() {
     state = { ...readForm(mode, fields, state), items: state.items };
     preview.innerHTML = buildSpaceSvg(state);
-    try { localStorage.setItem("virtualdesigner.space.v1", JSON.stringify(state)); } catch (e) {}
+    try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch (e) {}
     status("プレビューを更新しました。");
   }
   function apply(spec) {
@@ -1090,6 +1122,7 @@ setupSimpleMode("item", [
   writeForm(mode, fields, state);
   renderEditor();
   update();
+  if (recoveredStorage) status("空間の保存データに不備があったため、読み込める項目だけ復元しました。");
 })();
 
 /* ---- タブ切り替え ---- */
