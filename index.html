@@ -715,6 +715,11 @@ function el(tag, attrs, text) {
   return e;
 }
 
+const SVG_SIZE_CHOICES = [256, 512, 1024];
+function validSvgWidth(value) {
+  return Number.isInteger(value) && value >= 128 && value <= 2048;
+}
+
 /* フォーム部品: {section, key, type: text|select|color|size, label, options, palette} */
 function buildForm(container, fields, prefix, onChange) {
   let currentSection = null;
@@ -733,7 +738,7 @@ function buildForm(container, fields, prefix, onChange) {
       input = el("input", { type: "color", id: prefix + "-" + f.key });
     } else if (f.type === "size") {
       input = el("select", { id: prefix + "-" + f.key });
-      for (const v of [256, 512, 1024]) input.appendChild(el("option", { value: String(v) }, v + "px"));
+      for (const v of SVG_SIZE_CHOICES) input.appendChild(el("option", { value: String(v) }, v + "px"));
     } else {
       input = el("input", { type: "text", id: prefix + "-" + f.key, maxlength: "30" });
     }
@@ -763,7 +768,21 @@ function readForm(prefix, fields, base) {
 function writeForm(prefix, fields, spec) {
   for (const f of fields) {
     const input = $(prefix + "-" + f.key);
-    if (input && spec[f.key] !== undefined) input.value = String(spec[f.key]);
+    if (!input || spec[f.key] === undefined) continue;
+    const value = spec[f.key];
+    if (f.type === "size") {
+      const width = validSvgWidth(value) ? value : 512;
+      // JSON/API はプリセット以外の幅も受け付ける。選択肢に無い幅を失わない。
+      for (const option of Array.from(input.options)) {
+        if (!SVG_SIZE_CHOICES.includes(Number(option.value))) option.remove();
+      }
+      if (!SVG_SIZE_CHOICES.includes(width)) {
+        input.appendChild(el("option", { value: String(width) }, width + "px"));
+      }
+      input.value = String(width);
+    } else {
+      input.value = String(value);
+    }
   }
 }
 function validateLoadedSpec(spec, fields, isSpace) {
@@ -817,6 +836,7 @@ function buildActions(container, mode, handlers) {
     if (!file.files[0]) return;
     try {
       const spec = JSON.parse(await file.files[0].text());
+      if (spec.size !== undefined && !validSvgWidth(spec.size)) throw new Error("SVG の幅は128〜2048の整数にしてください");
       if (spec.format && spec.format !== handlers.defaults.format) throw new Error("format が " + handlers.defaults.format + " ではありません");
       const merged = { ...handlers.defaults, ...spec };
       if (handlers.validateLoaded) handlers.validateLoaded(merged);
