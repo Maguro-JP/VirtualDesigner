@@ -813,16 +813,23 @@ function buildActions(container, mode, handlers) {
   const loadBtn = el("button", { type: "button" }, "JSON読み込み");
   const file = el("input", { type: "file", accept: "application/json,.json", hidden: "" });
   loadBtn.addEventListener("click", () => file.click());
+  let loadRevision = 0;
   file.addEventListener("change", async () => {
-    if (!file.files[0]) return;
+    const selected = file.files[0];
+    if (!selected) return;
+    const revision = ++loadRevision;
+    file.value = "";
     try {
-      const spec = JSON.parse(await file.files[0].text());
+      const source = await selected.text();
+      if (revision !== loadRevision) return;
+      const spec = JSON.parse(source);
       if (spec.format && spec.format !== handlers.defaults.format) throw new Error("format が " + handlers.defaults.format + " ではありません");
       const merged = { ...handlers.defaults, ...spec };
       if (handlers.validateLoaded) handlers.validateLoaded(merged);
       handlers.apply(merged);
-    } catch (e) { handlers.status("JSON を読み込めませんでした: " + e.message); }
-    file.value = "";
+    } catch (e) {
+      if (revision === loadRevision) handlers.status("JSON を読み込めませんでした: " + e.message);
+    }
   });
   actions.append(randomBtn, svgBtn, pngSize, pngBtn, jsonBtn, loadBtn, file);
   container.appendChild(actions);

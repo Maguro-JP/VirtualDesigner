@@ -1,0 +1,15 @@
+name: JSON import checks
+on:
+  pull_request:
+    paths:
+      - index.html
+      - test_json_import_order.mjs
+      - .github/workflows/json-import-check.yml
+permissions:
+  contents: read
+jobs:
+  import-order:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test test_json_import_order.mjs
