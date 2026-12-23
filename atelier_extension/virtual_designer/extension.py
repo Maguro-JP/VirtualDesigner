@@ -116,7 +116,14 @@ class _BaseTab(QWidget):
     filename = "virtual.svg"
     preview_size = (320, 320)
 
-    def _build_tail(self, layout: QVBoxLayout) -> None:
+    def _input_column(self) -> QVBoxLayout:
+        """左に入力、右に絵とボタンを並べる。縦に積むと、よくある画面の高さに入らず、ボタンが画面の外へ出る"""
+        self.columns = QHBoxLayout(self)
+        column = QVBoxLayout()
+        self.columns.addLayout(column)
+        return column
+
+    def _build_tail(self) -> None:
         self.preview = QLabel()
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumSize(*self.preview_size)
@@ -125,13 +132,15 @@ class _BaseTab(QWidget):
         save_png = QPushButton("PNGで保存…")
         save_svg.clicked.connect(self._save_svg)
         save_png.clicked.connect(self._save_png)
-        row = QHBoxLayout()
+        row = self.buttons = QHBoxLayout()
         row.addWidget(save_svg)
         row.addWidget(save_png)
         row.addStretch(1)
-        layout.addWidget(self.preview)
+        layout = QVBoxLayout()
+        layout.addWidget(self.preview, 1)
         layout.addWidget(self.status)
         layout.addLayout(row)
+        self.columns.addLayout(layout)
 
     def _watch(self, *widgets) -> None:
         for w in widgets:
@@ -164,6 +173,20 @@ class _BaseTab(QWidget):
             return
         self.status.setText("")
         _render_preview(self.preview, svg, *self.preview_size)
+
+    def offer_canvas(self, dialog, window, title: str) -> None:
+        """AtelIer のキャンバスへ置くボタンを足す。置いたら閉じて、置いた絵を見せる"""
+        def put():
+            try:
+                svg = self.current_svg()
+            except Exception as e:   # noqa: BLE001
+                QMessageBox.warning(self, "作れません", str(e))
+                return
+            if window.place_svg(svg, title):
+                dialog.accept()
+        place = QPushButton("キャンバスに置く")
+        place.clicked.connect(put)
+        self.buttons.insertWidget(0, place)
 
     def _save_svg(self):
         try:
@@ -257,9 +280,9 @@ class AvatarTab(_BaseTab):
         form.addRow("背景色2", self.background2)
         form.addRow("背景の柄", self.bg_pattern)
         form.addRow("大きさ", self.size)
-        layout = QVBoxLayout(self)
+        layout = self._input_column()
         layout.addLayout(form)
-        self._build_tail(layout)
+        self._build_tail()
         self._watch(self.name, self.face_shape, self.skin, self.hair_style, self.hair_color,
                     self.eye_shape, self.eye_color, self.brow_style, self.nose_style,
                     self.mouth_style, self.facial_hair, self.glasses, self.earrings,
@@ -312,9 +335,9 @@ class ItemTab(_BaseTab):
         form.addRow("背景色2", self.background2)
         form.addRow("背景の柄", self.bg_pattern)
         form.addRow("大きさ", self.size)
-        layout = QVBoxLayout(self)
+        layout = self._input_column()
         layout.addLayout(form)
-        self._build_tail(layout)
+        self._build_tail()
         self._watch(self.item, self.name, self.main, self.accent, self.decoration,
                     self.bg_style, self.background, self.background2, self.bg_pattern, self.size)
         self._refresh()
@@ -365,6 +388,7 @@ class SpaceTab(_BaseTab):
         form.addRow("幅", self.size)
 
         self.list = QListWidget()
+        self.list.setMaximumHeight(110)
         self.list.currentRowChanged.connect(self._load_editor)
         self.p_item = _combo(tuple((key, item_core.ITEM_LABELS[key]) for key in item_core.ITEMS))
         self.p_x = QSpinBox(); self.p_x.setRange(0, 100); self.p_x.setValue(50)
@@ -391,13 +415,13 @@ class SpaceTab(_BaseTab):
         prow.addWidget(remove)
         prow.addStretch(1)
 
-        layout = QVBoxLayout(self)
+        layout = self._input_column()
         layout.addLayout(form)
         layout.addWidget(QLabel("配置した物"))
         layout.addWidget(self.list)
         layout.addLayout(pform)
         layout.addLayout(prow)
-        self._build_tail(layout)
+        self._build_tail()
         self._watch(self.name, self.wall_color, self.wall_pattern, self.floor_color,
                     self.floor_pattern, self.window, self.door, self.lighting, self.size)
         self._watch(self.p_item, self.p_x, self.p_y, self.p_scale, self.p_flip,
@@ -493,6 +517,9 @@ class VirtualDesignerDialog(QDialog):
         self.tabs.addTab(self.avatar_tab, "アバター")
         self.tabs.addTab(self.space_tab, "空間")
         self.tabs.addTab(self.item_tab, "道具")
+        if hasattr(parent, "place_svg"):   # AtelIer 0.1.513 から
+            for i in range(self.tabs.count()):
+                self.tabs.widget(i).offer_canvas(self, parent, self.tabs.tabText(i))
         close = QPushButton("閉じる")
         close.clicked.connect(self.accept)
         layout = QVBoxLayout(self)
