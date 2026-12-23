@@ -87,13 +87,13 @@ class TestExtensionSource(unittest.TestCase):
     def test_save_svg_wraps_write(self):
         seg = self.src[self.src.index("def _save_svg"):]
         seg = seg[:seg.index("def _save_png")]
-        self.assertIn("write_text", seg)
-        self.assertIn("QMessageBox.warning", seg.split("write_text")[1])
+        self.assertIn("_write_file", seg)
+        self.assertIn("QMessageBox.warning", seg.split("_write_file")[1])
 
     def test_save_png_checks_result(self):
         seg = self.src[self.src.index("def _save_png"):]
-        seg = seg[:800]
-        self.assertIn("if not img.save", seg)
+        seg = seg[:1000]
+        self.assertIn("_write_file(path, lambda out: img.save(", seg)   # 書けたかを見て、だめなら OSError を上げる
 
     def test_load_cores_checks_all_and_cleans_modules(self):
         self.assertIn("sys.modules.pop", self.src)

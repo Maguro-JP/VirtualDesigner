@@ -12,12 +12,12 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QIODevice, QSaveFile, Qt
 from PySide6.QtGui import QAction, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QMenu,
-                               QMessageBox, QPushButton, QSpinBox, QDoubleSpinBox,
+                               QMessageBox, QPushButton, QSizePolicy, QSpinBox, QDoubleSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
 MENU = "バーチャルデザイン"
@@ -109,6 +109,22 @@ def _render_preview(label: QLabel, svg: str, width: int, height: int) -> None:
     label.setPixmap(pix)
 
 
+def _write_file(path: str, write) -> None:
+    """write(置き場) で書く。途中で書けなくなったら（空きが無いなど）、前からあるファイルを残して OSError を上げる。
+    直に書くと、前のファイルが欠けた物に替わり、PNG では書けたことになって知らせも出なかった"""
+    out = QSaveFile(path)
+    out.setDirectWriteFallback(True)   # フォルダーに新しいファイルを作れない所でも、今あるファイルには書けるようにする
+    if not out.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise OSError(f"{path}\n{out.errorString()}")
+    if not write(out):
+        reason = out.errorString()
+        out.cancelWriting()
+        out.commit()
+        raise OSError(f"{path}\n{reason}")
+    if not out.commit():
+        raise OSError(f"{path}\n{out.errorString()}")
+
+
 class _BaseTab(QWidget):
     """プレビューと保存を持つタブの共通部分。"""
 
@@ -128,6 +144,10 @@ class _BaseTab(QWidget):
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumSize(*self.preview_size)
         self.status = QLabel("")
+        # 長い値を入れたときの理由の文で、窓が画面より広がらないようにする
+        self.status.setTextFormat(Qt.PlainText)
+        self.status.setWordWrap(True)
+        self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         save_svg = QPushButton("SVGで保存…")
         save_png = QPushButton("PNGで保存…")
         save_svg.clicked.connect(self._save_svg)
@@ -197,7 +217,8 @@ class _BaseTab(QWidget):
         path, _ = QFileDialog.getSaveFileName(self, "SVGで保存", self.filename, "SVG (*.svg)")
         if path:
             try:
-                Path(path).write_text(svg, encoding="utf-8")
+                data = svg.encode("utf-8")
+                _write_file(path, lambda out: out.write(data) == len(data))
             except Exception as e:   # noqa: BLE001 - 保存失敗を無言にしない
                 QMessageBox.warning(self, "保存できません", str(e))
                 return
@@ -219,8 +240,10 @@ class _BaseTab(QWidget):
             painter = QPainter(img)
             renderer.render(painter)
             painter.end()
-            if not img.save(path, "PNG"):
-                QMessageBox.warning(self, "保存できません", "PNG を保存できませんでした: " + path)
+            try:
+                _write_file(path, lambda out: img.save(out, "PNG"))
+            except OSError as e:
+                QMessageBox.warning(self, "保存できません", f"PNG を保存できませんでした: {e}")
                 return
             self.status.setText("PNG を保存しました。")
 
@@ -525,6 +548,9 @@ class VirtualDesignerDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.tabs)
         layout.addWidget(close)
+        # 欄で Enter を押しただけで、置いて閉じたり保存の窓が開いたりしないようにする
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
 
 
 def _open_dialog(window) -> None:

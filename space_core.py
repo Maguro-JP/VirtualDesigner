@@ -12,11 +12,11 @@ import math
 import random
 
 try:
-    from vd_common import (VDError, escape, num, require_choice, require_int,
+    from vd_common import (VDError, name_plate, num, require_choice, require_int,
                            require_text, shade, validate_hex)
     from item_core import CATALOG, ITEMS, item_group
 except ImportError:   # パッケージとして読まれたとき（AtelIer 同梱）
-    from .vd_common import (VDError, escape, num, require_choice, require_int,
+    from .vd_common import (VDError, name_plate, num, require_choice, require_int,
                             require_text, shade, validate_hex)
     from .item_core import CATALOG, ITEMS, item_group
 
@@ -216,11 +216,7 @@ def build_svg(spec) -> str:
     parts.append(_window(s))
     parts.append(_door(s))
     if s["name"]:
-        parts.append(
-            f'<g><rect x="196" y="14" width="120" height="28" rx="6" fill="#ffffff" opacity="0.75"/>'
-            f'<text x="256" y="29" text-anchor="middle" dominant-baseline="central" '
-            f'font-family="system-ui, sans-serif" font-size="16" fill="#5a4632">'
-            f'{escape(s["name"])}</text></g>')
+        parts.append(name_plate(s["name"], 28, 28, 120, 16, 'rx="6" fill="#ffffff" opacity="0.75"', "#5a4632"))
     # 奥の物から描く（y が小さい＝奥）
     for p in sorted(s["items"], key=lambda q: q["y"]):
         baseline = WALL_H + 8 + (p["y"] / 100.0) * 108
