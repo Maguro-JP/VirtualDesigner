@@ -13,12 +13,12 @@ import random
 
 try:
     from vd_common import (EYE_COLORS, HAIR_COLORS, SKIN_TONES, VDError,
-                           background_elements, escape, num, require_choice,
+                           background_elements, name_plate, num, require_choice,
                            require_int, require_text, shade, validate_background,
                            validate_hex)
 except ImportError:   # パッケージとして読まれたとき（AtelIer 同梱）
     from .vd_common import (EYE_COLORS, HAIR_COLORS, SKIN_TONES, VDError,
-                            background_elements, escape, num, require_choice,
+                            background_elements, name_plate, num, require_choice,
                             require_int, require_text, shade, validate_background,
                             validate_hex)
 
@@ -458,11 +458,7 @@ def build_svg(spec) -> str:
         _hat(s),
     ]
     if s["name"]:
-        parts.append(
-            f'<g><rect x="156" y="452" width="200" height="34" rx="17" fill="#000000" opacity="0.45"/>'
-            f'<text x="256" y="470" text-anchor="middle" dominant-baseline="central" '
-            f'font-family="system-ui, sans-serif" font-size="19" fill="#ffffff">'
-            f'{escape(s["name"])}</text></g>')
+        parts.append(name_plate(s["name"], 469, 34, 200, 19, 'rx="17" fill="#000000" opacity="0.45"', "#ffffff"))
     parts.append("</svg>")
     return "".join(parts)
 

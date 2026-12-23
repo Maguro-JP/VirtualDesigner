@@ -12,7 +12,7 @@ from xml.sax.saxutils import escape
 __all__ = [
     "VDError", "escape", "num", "validate_hex", "require_choice",
     "require_text", "require_int", "shade", "background_elements",
-    "SKIN_TONES", "HAIR_COLORS", "EYE_COLORS", "BG_STYLES", "BG_PATTERNS",
+    "name_plate", "SKIN_TONES", "HAIR_COLORS", "EYE_COLORS", "BG_STYLES", "BG_PATTERNS",
 ]
 
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -111,6 +111,27 @@ def shade(hex_color: str, factor: float) -> str:
 
 
 # --- SVG の部品 -------------------------------------------------------------
+
+def _text_width(text: str) -> float:
+    """文字の幅の見積もり（字の大きさを 1 とする）。字体で変わるので、はみ出さない側に広めに取る。
+    JS 版（index.html の textWidth）と同じ式"""
+    return sum(1.4 if ord(ch) > 0xFFFF else 1.0 if ord(ch) > 0x7F or ch in "MWmw@%" else 0.8 for ch in text)
+
+
+def name_plate(name: str, cy: float, height: float, min_width: float, font: float,
+               plate: str, color: str) -> str:
+    """名前の札。長い名前は札を絵の幅まで広げ、それでも入らなければ字を小さくする。
+    札の幅が決まっていると、長い名前が札から出て、絵の端でも切れた。
+    字の高さは dominant-baseline に頼らず（Qt の SVG は無視する）、ベースラインの位置で札の真ん中に置く"""
+    units = _text_width(name)
+    width = min(480.0, max(min_width, units * font + 28))
+    font = min(font, (width - 28) / units)
+    return (f'<g><rect x="{num(256 - width / 2)}" y="{num(cy - height / 2)}" width="{num(width)}" '
+            f'height="{num(height)}" {plate}/>'
+            f'<text x="256" y="{num(cy + font * 0.36)}" text-anchor="middle" '
+            f'font-family="system-ui, sans-serif" font-size="{num(font)}" fill="{color}">'
+            f'{escape(name)}</text></g>')
+
 
 def num(value: float) -> str:
     """SVG 用の数値を短く整形する（整数は整数のまま）。"""

@@ -24,6 +24,24 @@ def _app():
     return QApplication.instance() or QApplication([])
 
 
+def _ink(svg, color, box=None, side=400):
+    """SVG を Qt で描き、color に近い画素の範囲（左, 上, 右, 下。割合）を返す"""
+    from PySide6.QtGui import QColor, QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
+    img = QImage(side, side, QImage.Format_ARGB32)
+    img.fill(0)
+    p = QPainter(img)
+    QSvgRenderer(svg.encode("utf-8")).render(p)
+    p.end()
+    want = QColor(color)
+    x0, y0, x1, y1 = [round(v * side) for v in (box or (0, 0, 1, 1))]
+    hit = [(x, y) for y in range(y0, y1) for x in range(x0, x1)
+           for c in (img.pixelColor(x, y),) if c.alpha() > 200 and
+           max(abs(c.red() - want.red()), abs(c.green() - want.green()), abs(c.blue() - want.blue())) < 40]
+    xs, ys = [x / side for x, _ in hit], [y / side for _, y in hit]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 @unittest.skipUnless(HAS_QT, "PySide6 が無い環境では拡張の試験をしない")
 class ExtensionShapeTest(unittest.TestCase):
     def test_manifest_and_object(self):
@@ -90,6 +108,66 @@ class DialogTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             tab.current_svg()
         self.assertNotEqual(tab.status.text(), "")
+
+    def test_long_name_stays_on_its_plate(self):
+        """30 文字までの名前が、札からも絵の端からも出ない。字の高さは札の真ん中"""
+        for tab, middle in ((self.dlg.avatar_tab, 469 / 512), (self.dlg.item_tab, 469 / 512), (self.dlg.space_tab, 28 / 384)):
+            for name in ("W" * 30, "H"):
+                with self.subTest(tab=type(tab).__name__, name=name):
+                    tab.name.setText(name)
+                    svg = tab.current_svg()
+                    plain = svg.replace('fill="#ffffff">' + name, 'fill="#ff0000">' + name) \
+                               .replace('fill="#5a4632">' + name, 'fill="#ff0000">' + name)
+                    left, top, right, bottom = _ink(plain, "#ff0000", side=512)
+                    self.assertGreater(left, 16 / 512)
+                    self.assertLess(right, 496 / 512)
+                    self.assertAlmostEqual((top + bottom) / 2, middle, delta=0.012)
+
+    def test_enter_in_a_field_presses_no_button(self):
+        """欄で Enter を押しただけで、置いて閉じたり保存の窓が開いたりしない"""
+        app = _app()
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QFileDialog
+        from unittest import mock
+        self.dlg.show()
+        self.dlg.avatar_tab.name.setFocus()
+        app.processEvents()
+        with mock.patch.object(QFileDialog, "getSaveFileName", return_value=("", "")) as asked:
+            QTest.keyClick(self.dlg.avatar_tab.name, Qt.Key_Return)
+        asked.assert_not_called()
+
+    def test_long_reason_does_not_widen_the_window(self):
+        app = _app()
+        self.dlg.show()
+        app.processEvents()
+        width = self.dlg.sizeHint().width()
+        self.dlg.avatar_tab.skin.setText("長い値" * 60)
+        self.assertLessEqual(self.dlg.sizeHint().width(), width)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "書ける大きさの上限で空きの無いディスクの代わりにする")
+    def test_failed_save_keeps_the_old_file_and_warns(self):
+        import resource
+        from unittest import mock
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        limit = resource.getrlimit(resource.RLIMIT_FSIZE)
+        for kind in ("svg", "png"):
+            with self.subTest(kind=kind), TemporaryDirectory() as d:
+                target = Path(d) / f"前の絵.{kind}"
+                target.write_bytes(b"previous")
+                with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")), \
+                        mock.patch.object(QMessageBox, "warning") as warned:
+                    resource.setrlimit(resource.RLIMIT_FSIZE, (64, limit[1]))
+                    try:
+                        getattr(self.dlg.avatar_tab, f"_save_{kind}")()
+                    finally:
+                        resource.setrlimit(resource.RLIMIT_FSIZE, limit)
+                    warned.assert_called_once()
+                    self.assertEqual(target.read_bytes(), b"previous")
+                    getattr(self.dlg.avatar_tab, f"_save_{kind}")()   # 書けるときは替わり、保存できたことが出る
+                    warned.assert_called_once()
+                self.assertNotEqual(target.read_bytes(), b"previous")
+                self.assertIn("保存しました", self.dlg.avatar_tab.status.text())
 
 
 class DropInLoadTest(unittest.TestCase):

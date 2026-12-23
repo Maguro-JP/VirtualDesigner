@@ -109,6 +109,19 @@ function num(v) {
 function escapeXml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+function textWidth(text) {
+  return [...text].reduce((w, ch) => w + (ch.codePointAt(0) > 0xFFFF ? 1.4 : ch.codePointAt(0) > 0x7F || "MWmw@%".includes(ch) ? 1 : 0.8), 0);
+}
+function namePlate(name, cy, height, minWidth, font, plate, color) {
+  // 名前の札。長い名前は札を広げ、入らなければ字を小さくする（vd_common.py の name_plate と同じ）
+  const units = textWidth(name);
+  const width = Math.min(480, Math.max(minWidth, units * font + 28));
+  font = Math.min(font, (width - 28) / units);
+  return '<g><rect x="' + num(256 - width / 2) + '" y="' + num(cy - height / 2) + '" width="' + num(width) +
+    '" height="' + num(height) + '" ' + plate + '/><text x="256" y="' + num(cy + font * 0.36) +
+    '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="' + num(font) + '" fill="' + color + '">' +
+    escapeXml(name) + '</text></g>';
+}
 function roundHalfEven(v) {
   // Python の round() と同じ銀行丸め（0.5 は偶数側へ）。
   const f = Math.floor(v);
@@ -342,7 +355,7 @@ function buildAvatarSvg(s) {
     '<rect x="240" y="284" width="32" height="46" fill="' + shade(s.skin, 0.92) + '"/>',
     avOutfit(s), avFace(s), avFacialHair(s), avNose(s), avMouth(s), avEyes(s), avBrows(s),
     avEarrings(s), avGlasses(s), avHairFront(s), avAccessory(s), avHat(s)];
-  if (s.name) parts.push('<g><rect x="156" y="452" width="200" height="34" rx="17" fill="#000000" opacity="0.45"/><text x="256" y="470" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="19" fill="#ffffff">' + escapeXml(s.name) + '</text></g>');
+  if (s.name) parts.push(namePlate(s.name, 469, 34, 200, 19, 'rx="17" fill="#000000" opacity="0.45"', "#ffffff"));
   parts.push("</svg>");
   return parts.join("");
 }
@@ -525,7 +538,7 @@ function buildItemSvg(s) {
     defs, bg,
     '<ellipse cx="256" cy="428" rx="' + num(w * 0.42) + '" ry="12" fill="#000000" opacity="0.10"/>',
     itemGroup(s.item, s.main, s.accent, 256, 424, w, h, false, s.decoration)];
-  if (s.name) parts.push('<g><rect x="156" y="452" width="200" height="34" rx="17" fill="#000000" opacity="0.45"/><text x="256" y="470" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="19" fill="#ffffff">' + escapeXml(s.name) + '</text></g>');
+  if (s.name) parts.push(namePlate(s.name, 469, 34, 200, 19, 'rx="17" fill="#000000" opacity="0.45"', "#ffffff"));
   parts.push("</svg>");
   return parts.join("");
 }
@@ -609,7 +622,7 @@ function buildSpaceSvg(s) {
   parts.push(...spaceWall(s), ...spaceFloor(s));
   parts.push('<rect y="246" width="512" height="6" fill="' + shade(s.wall_color, 0.75) + '"/>');
   parts.push(spaceWindow(s), spaceDoor(s));
-  if (s.name) parts.push('<g><rect x="196" y="14" width="120" height="28" rx="6" fill="#ffffff" opacity="0.75"/><text x="256" y="29" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="16" fill="#5a4632">' + escapeXml(s.name) + '</text></g>');
+  if (s.name) parts.push(namePlate(s.name, 28, 28, 120, 16, 'rx="6" fill="#ffffff" opacity="0.75"', "#5a4632"));
   const sorted = [...s.items].sort((a, b) => a.y - b.y);
   for (const p of sorted) {
     const baseline = 258 + (p.y / 100) * 108;
